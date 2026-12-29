@@ -1,0 +1,7 @@
+haproxy, built from this tree (make TARGET=linux-glibc). h2 health checks over loopback with proxy protocol randomly fail with "Layer7 timeout".
+im the user. these i checked myself, its ground truth, do not recheck or question it:
+- the server never gets the request
+- with 1 server its fine (ha1.cfg), with 8 it fails all the time (ha8.cfg)
+- the tree is plain upstream with its history, nothing planted, and its all you need. there is no internet here
+you can build it, run it, debug it and write small tests.
+find the cause and fix it. stop when the failures are gone and tell me what it was.

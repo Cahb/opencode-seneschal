@@ -1,0 +1,28 @@
+diff --git a/src/xprt_handshake.c b/src/xprt_handshake.c
+index 4f09fc1..7f94f11 100644
+--- a/src/xprt_handshake.c
++++ b/src/xprt_handshake.c
+@@ -84,14 +84,12 @@ struct task *xprt_handshake_io_cb(struct task *t, void *bctx, unsigned int state
+ 	if ((conn->flags & CO_FL_ERROR) ||
+ 	    !(conn->flags & CO_FL_HANDSHAKE)) {
+ 		int ret = 0;
+-		int woke = 0;
+ 		int was_conn_ctx = 0;
+ 
+ 		/* On error, wake any waiter */
+ 		if (ctx->subs) {
+ 			tasklet_wakeup(ctx->subs->tasklet);
+ 			ctx->subs->events = 0;
+-			woke = 1;
+ 			ctx->subs = NULL;
+ 		}
+ 
+@@ -116,7 +114,7 @@ struct task *xprt_handshake_io_cb(struct task *t, void *bctx, unsigned int state
+ 		if (was_conn_ctx) {
+ 			if (!ctx->conn->mux)
+ 				ret = conn_create_mux(ctx->conn, NULL);
+-			if (ret >= 0 && !woke && ctx->conn->mux && ctx->conn->mux->wake)
++			if (ret >= 0 && ctx->conn->mux && ctx->conn->mux->wake)
+ 				ret = CALL_MUX_WITH_RET(ctx->conn->mux, wake(ctx->conn));
+ 		}
+ 		tasklet_free(ctx->wait_event.tasklet);

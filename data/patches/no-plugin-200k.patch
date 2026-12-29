@@ -1,0 +1,193 @@
+diff --git a/src/check.c b/src/check.c
+index 78bde2e..e710a6e 100644
+--- a/src/check.c
++++ b/src/check.c
+@@ -1055,6 +1055,7 @@ struct task *srv_chk_io_cb(struct task *t, void *ctx, unsigned int state)
+ 	BUG_ON(!check->server);
+ 
+ 	TRACE_ENTER(CHK_EV_HCHK_WAKE, check);
++	fprintf(stderr, "DBG CHKIO enter tid=%d check=%p srv=%s sc=%p conn=%p state=%#x events=%#x result=%d step=%p\n", tid, check, check->server ? check->server->id : "NULL", sc, sc_conn(sc), check->state, sc->wait_event.events, check->result, check->current_step);
+ 	if (check->result != CHK_RES_UNKNOWN)
+ 		goto end;
+ 
+@@ -1164,6 +1165,7 @@ struct task *process_chk_conn(struct task *t, void *context, unsigned int state)
+ 	int expired = tick_is_expired(t->expire, now_ms);
+ 
+ 	TRACE_ENTER(CHK_EV_TASK_WAKE, check);
++	fprintf(stderr, "DBG CHKTASK enter tid=%d check=%p srv=%s state=%#x expired=%d expire=%lld now=%u result=%d step=%p\n", tid, check, check->server ? check->server->id : "NULL", check->state, expired, (long long)t->expire, now_ms, check->result, check->current_step);
+ 
+ 	if (check->state & CHK_ST_SLEEPING) {
+ 		/* This check just restarted. It's still time to verify if
+@@ -1336,6 +1338,7 @@ struct task *process_chk_conn(struct task *t, void *context, unsigned int state)
+ 		 */
+ 		if ((conn && ((conn->flags & CO_FL_ERROR) || sc_ep_test(sc, SE_FL_ERROR))) || expired) {
+ 			TRACE_ERROR("report connection error", CHK_EV_TASK_WAKE|CHK_EV_HCHK_END|CHK_EV_HCHK_ERR, check);
++			fprintf(stderr, "DBG CHKERROR tid=%d check=%p srv=%s expired=%d conn=%p cflags=%#x scevents=%#x\n", tid, check, check->server ? check->server->id : "NULL", expired, conn, conn ? conn->flags : 0, sc->wait_event.events);
+ 			chk_report_conn_err(check, 0, expired);
+ 		}
+ 		else {
+diff --git a/src/mux_h2.c b/src/mux_h2.c
+index 92ababe..cd9856c 100644
+--- a/src/mux_h2.c
++++ b/src/mux_h2.c
+@@ -11,6 +11,7 @@
+  */
+ 
+ #include <import/eb32tree.h>
++#include <stdio.h>
+ #include <haproxy/api.h>
+ #include <haproxy/cfgparse.h>
+ #include <haproxy/connection.h>
+@@ -1401,6 +1402,7 @@ static int h2_init(struct connection *conn, struct proxy *prx, struct session *s
+ 	uint nb_rxbufs;
+ 
+ 	TRACE_ENTER(H2_EV_H2C_NEW);
++	fprintf(stderr, "DBG H2INIT tid=%d conn=%p ctx=%p\n", tid, conn, conn_ctx);
+ 
+ 	h2c = pool_alloc(pool_head_h2c);
+ 	if (!h2c)
+@@ -1750,9 +1752,11 @@ static void __maybe_unused h2s_notify_recv(struct h2s *h2s)
+ static void __maybe_unused h2s_notify_send(struct h2s *h2s)
+ {
+ 	if (h2s->subs && h2s->subs->events & SUB_RETRY_SEND) {
+-		TRACE_POINT(H2_EV_STRM_WAKE, h2s->h2c->conn, h2s);
++			TRACE_POINT(H2_EV_STRM_WAKE, h2s->h2c->conn, h2s);
++		fprintf(stderr, "DBG NOTIFY before tid=%d h2c=%p h2s=%p sc=%p es=%p tl=%p tlstate=%#x events=%#x flags=%#x\n", tid, h2s->h2c, h2s, h2s_sc(h2s), h2s->subs, h2s->subs->tasklet, h2s->subs->tasklet->state, h2s->subs->events, h2s->flags);
+ 		h2s->flags |= H2_SF_NOTIFIED;
+ 		tasklet_wakeup(h2s->subs->tasklet, TASK_WOKEN_IO);
++		fprintf(stderr, "DBG NOTIFY after  tid=%d h2c=%p h2s=%p tlstate=%#x events=%#x flags=%#x\n", tid, h2s->h2c, h2s, h2s->subs->tasklet->state, h2s->subs->events, h2s->flags);
+ 		h2s->subs->events &= ~SUB_RETRY_SEND;
+ 		if (!h2s->subs->events)
+ 			h2s->subs = NULL;
+@@ -2258,6 +2262,7 @@ static struct h2s *h2c_bck_stream_new(struct h2c *h2c, struct stconn *sc, struct
+ 	struct h2s *h2s = NULL;
+ 
+ 	TRACE_ENTER(H2_EV_H2S_NEW, h2c->conn);
++	fprintf(stderr, "DBG H2SNEW tid=%d conn=%p h2c=%p sc=%p\n", tid, h2c->conn, h2c, sc);
+ 
+ 	/* Cannot handle stream if connection waiting to be reversed. */
+ 	BUG_ON(conn_reverse_in_preconnect(h2c->conn));
+@@ -5163,6 +5168,8 @@ struct task *h2_io_cb(struct task *t, void *ctx, unsigned int state)
+ 	struct h2c *h2c = ctx;
+ 	int ret = 0;
+ 
++	fprintf(stderr, "DBG H2IO enter tid=%d h2c=%p conn=%p tl=%p state=%#x tlstate=%#x events=%#x st0=%d flags=%#x connflags=%#x xctx=%p\n", tid, h2c, h2c->conn, tl, state, tl->state, h2c->wait_event.events, h2c->st0, h2c->flags, h2c->conn->flags, h2c->conn->xprt_ctx);
++
+ 	if (state & TASK_F_USR1) {
+ 		/* the tasklet was idling on an idle connection, it might have
+ 		 * been stolen, let's be careful!
+@@ -5249,6 +5256,7 @@ struct task *h2_io_cb(struct task *t, void *ctx, unsigned int state)
+ 
+  leave:
+ 	TRACE_LEAVE(H2_EV_H2C_WAKE);
++	fprintf(stderr, "DBG H2IO leave tid=%d h2c=%p tl=%p state=%#x tlstate=%#x events=%#x st0=%d flags=%#x connflags=%#x ret=%d\n", tid, h2c, tl, state, tl->state, h2c->wait_event.events, h2c->st0, h2c->flags, h2c->conn->flags, ret);
+ 	return t;
+ 
+  release:
+@@ -5412,6 +5420,7 @@ static int h2_wake(struct connection *conn)
+ 	int ret;
+ 
+ 	TRACE_ENTER(H2_EV_H2C_WAKE, conn);
++	fprintf(stderr, "DBG H2WAKE tid=%d conn=%p h2c=%p st0=%d flags=%#x\n", tid, conn, h2c, h2c->st0, h2c->flags);
+ 	ret = h2_process(h2c);
+ 	if (ret >= 0) {
+ 		h2_wake_some_streams(h2c, 0);
+@@ -7911,6 +7920,7 @@ static int h2_subscribe(struct stconn *sc, int event_type, struct wait_event *es
+ 	struct h2c *h2c = h2s->h2c;
+ 
+ 	TRACE_ENTER(H2_EV_STRM_SEND|H2_EV_STRM_RECV, h2c->conn, h2s);
++	fprintf(stderr, "DBG SUBSCRIBE tid=%d h2c=%p h2s=%p sc=%p es=%p tl=%p type=%#x oldev=%#x list=%d flags=%#x\n", tid, h2c, h2s, sc, es, es->tasklet, event_type, es->events, LIST_INLIST(&h2s->list), h2s->flags);
+ 
+ 	BUG_ON(event_type & ~(SUB_RETRY_SEND|SUB_RETRY_RECV));
+ 	BUG_ON(h2s->subs && h2s->subs != es);
+@@ -8099,6 +8109,7 @@ static size_t h2_snd_buf(struct stconn *sc, struct buffer *buf, size_t count, in
+ 	int32_t idx;
+ 
+ 	TRACE_ENTER(H2_EV_H2S_SEND|H2_EV_STRM_SEND, h2s->h2c->conn, h2s);
++	fprintf(stderr, "DBG SND_BUF tid=%d h2c=%p h2s=%p sc=%p count=%zu events=%#x list=%d flags=%#x st0=%d lists=%d/%d\n", tid, h2s->h2c, h2s, sc, count, h2s->subs ? h2s->subs->events : 0, LIST_INLIST(&h2s->list), h2s->flags, h2s->h2c->st0, LIST_ISEMPTY(&h2s->h2c->send_list), LIST_ISEMPTY(&h2s->h2c->fctl_list));
+ 
+ 	/* If we were not just woken because we wanted to send but couldn't,
+ 	 * and there's somebody else that is waiting to send, do nothing,
+@@ -8112,6 +8123,7 @@ static size_t h2_snd_buf(struct stconn *sc, struct buffer *buf, size_t count, in
+ 			TRACE_DEVEL("other streams already waiting, going to the queue and leaving", H2_EV_H2S_SEND|H2_EV_H2S_BLK, h2s->h2c->conn, h2s);
+ 			h2s->h2c->flags |= H2_CF_WAIT_INLIST;
+ 		}
++		fprintf(stderr, "DBG SND_BUF queue return tid=%d h2c=%p h2s=%p flags=%#x\n", tid, h2s->h2c, h2s, h2s->flags);
+ 		return 0;
+ 	}
+ 	h2s->flags &= ~H2_SF_NOTIFIED;
+@@ -8128,6 +8140,7 @@ static size_t h2_snd_buf(struct stconn *sc, struct buffer *buf, size_t count, in
+ 
+ 	if (h2s->h2c->st0 < ((h2s->h2c->flags & H2_CF_SETTINGS_NEEDED) ? H2_CS_FRAME_H : H2_CS_SETTINGS1)) {
+ 		TRACE_DEVEL("connection not ready, leaving", H2_EV_H2S_SEND|H2_EV_H2S_BLK, h2s->h2c->conn, h2s);
++		fprintf(stderr, "DBG SND_BUF not ready tid=%d h2c=%p h2s=%p st0=%d flags=%#x\n", tid, h2s->h2c, h2s, h2s->h2c->st0, h2s->flags);
+ 		return 0;
+ 	}
+ 
+diff --git a/src/tcpcheck.c b/src/tcpcheck.c
+index 5dcd870..b0ed0e3 100644
+--- a/src/tcpcheck.c
++++ b/src/tcpcheck.c
+@@ -1307,6 +1307,7 @@ enum tcpcheck_eval_ret tcpcheck_eval_connect(struct check *check, struct tcpchec
+ #endif
+ 
+ 	TRACE_ENTER(CHK_EV_TCPCHK_CONN, check);
++	fprintf(stderr, "DBG TCPCONN enter tid=%d check=%p srv=%s sc=%p conn=%p step=%p events=%#x\n", tid, check, check->server ? check->server->id : "NULL", check->sc, conn, check->current_step, check->sc->wait_event.events);
+ 
+ 	check_type = check->tcpcheck->rs->flags & TCPCHK_RULES_PROTO_CHK;
+ 	/* Determine if reuse can be used for this check. */
+@@ -1675,6 +1676,7 @@ enum tcpcheck_eval_ret tcpcheck_eval_send(struct check *check, struct tcpcheck_r
+ 	int connection_hdr = 0;
+ 
+ 	TRACE_ENTER(CHK_EV_TCPCHK_SND|CHK_EV_TX_DATA, check);
++	fprintf(stderr, "DBG TCPSEND enter tid=%d check=%p srv=%s sc=%p conn=%p step=%p bo=%u events=%#x\n", tid, check, check->server ? check->server->id : "NULL", sc, conn, check->current_step, b_data(&check->bo), sc->wait_event.events);
+ 
+ 	if (check->state & CHK_ST_OUT_ALLOC) {
+ 		ret = TCPCHK_EVAL_WAIT;
+diff --git a/src/xprt_handshake.c b/src/xprt_handshake.c
+index 4f09fc1..ee0130b 100644
+--- a/src/xprt_handshake.c
++++ b/src/xprt_handshake.c
+@@ -10,6 +10,7 @@
+  *
+  */
+ 
++#include <stdio.h>
+ #include <haproxy/connection.h>
+ 
+ struct xprt_handshake_ctx {
+@@ -41,6 +42,7 @@ struct task *xprt_handshake_io_cb(struct task *t, void *bctx, unsigned int state
+ 	struct xprt_handshake_ctx *ctx = bctx;
+ 	struct connection *conn = ctx->conn;
+ 
++	fprintf(stderr, "DBG HSIO tid=%d conn=%p ctx=%p flags=%#x events=%#x subs=%p\n", tid, conn, ctx, conn->flags, ctx->wait_event.events, ctx->subs);
+ 	if (conn->flags & CO_FL_SOCKS4_SEND)
+ 		if (!conn_send_socks4_proxy_request(conn)) {
+ 			ctx->xprt->subscribe(conn, ctx->xprt_ctx, SUB_RETRY_SEND,
+@@ -89,6 +91,7 @@ struct task *xprt_handshake_io_cb(struct task *t, void *bctx, unsigned int state
+ 
+ 		/* On error, wake any waiter */
+ 		if (ctx->subs) {
++			fprintf(stderr, "DBG HS WAKEUP tid=%d conn=%p ctx=%p flags=%#x subs=%p tl=%p tlstate=%#x events=%#x\n", tid, conn, ctx, conn->flags, ctx->subs, ctx->subs->tasklet, ctx->subs->tasklet->state, ctx->subs->events);
+ 			tasklet_wakeup(ctx->subs->tasklet);
+ 			ctx->subs->events = 0;
+ 			woke = 1;
+@@ -113,13 +116,17 @@ struct task *xprt_handshake_io_cb(struct task *t, void *bctx, unsigned int state
+ 		 * conn_create_mux, and if we have a mux, and it has a wake
+ 		 * method, call it too.
+ 		 */
++		fprintf(stderr, "DBG HS DONE tid=%d conn=%p ctx=%p flags=%#x events=%#x subs=%p woke=%d was_conn=%d\n", tid, conn, ctx, conn->flags, ctx->wait_event.events, ctx->subs, woke, was_conn_ctx);
+ 		if (was_conn_ctx) {
+ 			if (!ctx->conn->mux)
+ 				ret = conn_create_mux(ctx->conn, NULL);
+-			if (ret >= 0 && !woke && ctx->conn->mux && ctx->conn->mux->wake)
++			if (ret >= 0 && !woke && ctx->conn->mux && ctx->conn->mux->wake) {
++				fprintf(stderr, "DBG HS calling mux wake tid=%d conn=%p ctx=%p\n", tid, conn, ctx);
+ 				ret = CALL_MUX_WITH_RET(ctx->conn->mux, wake(ctx->conn));
++			}
+ 		}
+ 		tasklet_free(ctx->wait_event.tasklet);
++		fprintf(stderr, "DBG HS FREE tid=%d conn=%p ctx=%p ret=%d\n", tid, conn, ctx, ret);
+ 		pool_free(xprt_handshake_ctx_pool, ctx);
+ 		t = NULL;
+ 	}

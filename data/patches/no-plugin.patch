@@ -1,0 +1,16 @@
+diff --git a/src/mux_h2.c b/src/mux_h2.c
+index 92ababe..307da45 100644
+--- a/src/mux_h2.c
++++ b/src/mux_h2.c
+@@ -7922,6 +7922,11 @@ static int h2_subscribe(struct stconn *sc, int event_type, struct wait_event *es
+ 		TRACE_DEVEL("subscribe(recv)", H2_EV_STRM_RECV, h2c->conn, h2s);
+ 
+ 	if (event_type & SUB_RETRY_SEND) {
++		/* The previous notification may have been consumed without a send
++		 * attempt, for example while waiting for the transport handshake.
++		 * Allow this stream to be notified again.
++		 */
++		h2s->flags &= ~H2_SF_NOTIFIED;
+ 		TRACE_DEVEL("subscribe(send)", H2_EV_STRM_SEND, h2c->conn, h2s);
+ 		if (!(h2s->flags & H2_SF_BLK_SFCTL) &&
+ 		    !LIST_INLIST(&h2s->list)) {

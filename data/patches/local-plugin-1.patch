@@ -1,0 +1,14 @@
+diff --git a/src/mux_h2.c b/src/mux_h2.c
+index 92ababe..6389c06 100644
+--- a/src/mux_h2.c
++++ b/src/mux_h2.c
+@@ -5414,7 +5414,8 @@ static int h2_wake(struct connection *conn)
+ 	TRACE_ENTER(H2_EV_H2C_WAKE, conn);
+ 	ret = h2_process(h2c);
+ 	if (ret >= 0) {
+-		h2_wake_some_streams(h2c, 0);
++		if (!(conn->flags & CO_FL_WAIT_XPRT) || (conn->flags & CO_FL_ERROR))
++			h2_wake_some_streams(h2c, 0);
+ 
+ 		/* For active reverse connection, an explicit check is required if an
+ 		 * error is pending to propagate the error as demux process is blocked
